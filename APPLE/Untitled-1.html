@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Praveen Kumar — Katana Fruit Boss Game</title>
+<style>
+  :root{
+    --ui-bg: rgba(255,255,255,0.92);
+    --accent: #2b9fef;
+    --danger: #ff6b6b;
+  }
+  html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;}
+  body{background:#cfeef5; -webkit-font-smoothing:antialiased; overflow:hidden; cursor:none;}
+  /* App container */
+  #app{width:100%;height:100vh;display:flex;align-items:center;justify-content:center;}
+  #gameBox{width:960px;max-width:96vw;height:680px;background:linear-gradient(#e8f7ff,#cfeef5);border-radius:14px;box-shadow:0 20px 70px rgba(0,0,0,0.2);position:relative;overflow:hidden;}
+  canvas{display:block;width:100%;height:100%;background:transparent;}
+
+  /* HUD */
+  #topHUD{position:absolute;left:18px;top:12px;z-index:60;background:var(--ui-bg);padding:10px 12px;border-radius:10px;box-shadow:0 8px 18px rgba(0,0,0,0.08);display:flex;gap:12px;align-items:center}
+  .hudItem{font-size:14px;color:#111}
+  .big{font-weight:700;font-size:16px}
+  #bossHPwrap{position:absolute;left:50%;transform:translateX(-50%);top:12px;width:520px;height:14px;background:#eee;border-radius:8px;overflow:hidden;border:2px solid rgba(0,0,0,0.06);display:none;z-index:61}
+  #bossHP{height:100%;width:100%;background:linear-gradient(90deg,#ff6b6b,#b30000);transform-origin:left}
+
+  /* right HUD */
+  #rightHUD{position:absolute;right:16px;top:12px;z-index:60;background:var(--ui-bg);padding:10px;border-radius:10px;box-shadow:0 8px 18px rgba(0,0,0,0.08);display:flex;flex-direction:column;gap:8px;align-items:center}
+  #skinPreview{width:48px;height:48px;border-radius:8px;background:#fff;box-shadow:0 8px 18px rgba(0,0,0,0.12)}
+  button{cursor:pointer}
+
+  /* bottom left player side */
+  #playerSide{position:absolute;left:16px;bottom:18px;z-index:60;background:var(--ui-bg);padding:10px;border-radius:10px;box-shadow:0 8px 18px rgba(0,0,0,0.08);width:210px}
+  .barWrap{width:100%;height:12px;background:#eee;border-radius:8px;overflow:hidden}
+  .bar{height:100%;background:linear-gradient(90deg,#66bb6a,#2e7d32);width:100%}
+
+  /* controls bottom center */
+  #controls{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;z-index:60;display:flex;gap:8px}
+
+  /* shop modal */
+  #shopModal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.45);z-index:120}
+  #shopCard{background:var(--ui-bg);padding:18px;border-radius:12px;width:520px;box-shadow:0 20px 60px rgba(0,0,0,0.2)}
+
+  /* trail layer for DOM particles */
+  .particleLayer{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:110}
+
+  /* shop list */
+  .shopRow{display:flex;align-items:center;justify-content:space-between;padding:8px 6px;border-bottom:1px solid rgba(0,0,0,0.06)}
+  .buyBtn{padding:6px 8px;border-radius:8px;border:0;background:var(--accent);color:white}
+  .disabled{opacity:.45;pointer-events:none}
+
+  /* small responsive */
+  @media (max-width:720px){
+    #gameBox{height:86vh}
+    #shopCard{width:92vw}
+    #bossHPwrap{width:84vw}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="gameBox">
+    <canvas id="gameCanvas" width="960" height="680"></canvas>
+    <div class="particleLayer" id="particleLayer"></div>
+
+    <!-- Top HUD -->
+    <div id="topHUD" role="status" aria-live="polite">
+      <div class="hudItem big" id="levelLabel">Level 1</div>
+      <div class="hudItem">Target: <span id="targetVal">800</span> ✨</div>
+      <div class="hudItem">Coins: <span id="coinsVal">0</span> ✨</div>
+      <div class="hudItem">Slices: <span id="slicesVal">0</span></div>
+      <div class="hudItem">Best: <span id="bestVal">0</span></div>
+    </div>
+
+    <!-- Boss HP -->
+    <div id="bossHPwrap"><div id="bossHP"></div></div>
+
+    <!-- Right HUD -->
+    <div id="rightHUD">
+      <div class="hudItem small">Katana</div>
+      <div id="skinPreview" title="Current Skin"></div>
+      <button id="openShopBtn" style="padding:6px 10px;border-radius:8px;border:0;background:var(--accent);color:#fff">Shop</button>
+    </div>
+
+    <!-- Player side -->
+    <div id="playerSide">
+      <div style="font-weight:700">Player</div>
+      <div style="font-size:12px;color:#444;margin-top:6px">Shield</div>
+      <div class="barWrap" style="margin-top:6px"><div id="shieldBar" class="bar" style="background:linear-gradient(#a8dba8,#4caf50)"></div></div>
+      <div style="font-size:12px;color:#444;margin-top:8px">HP</div>
+      <div class="barWrap" style="margin-top:6px"><div id="hpBar" class="bar"></div></div>
+      <div style="margin-top:8px;font-size:12px">Medkits: <span id="medkitsCount">0</span></div>
+    </div>
+
+    <!-- Controls -->
+    <div id="controls">
+      <button id="homeBtn" style="padding:8px 10px;border-radius:8px;border:0;background:#fff">Home</button>
+      <button id="resetBtn" style="padding:8px 10px;border-radius:8px;border:0;background:#fff">Reset</button>
+      <button id="pauseBtn" style="padding:8px 10px;border-radius:8px;border:0;background:#fff">Pause</button>
+    </div>
+
+    <!-- Shop Modal -->
+    <div id="shopModal" aria-hidden="true">
+      <div id="shopCard" role="dialog" aria-modal="true">
+        <h3 style="margin:0 0 8px 0">Shop — Skins & Upgrades</h3>
+        <div style="font-size:13px;color:#444;margin-bottom:8px">Coins: <span id="shopCoins">0</span> ✨</div>
+        <div id="shopList" style="max-height:320px;overflow:auto"></div>
+        <div style="text-align:right;margin-top:10px"><button id="closeShop" style="padding:8px 12px;border-radius:8px;border:0;background:#888;color:#fff">Close</button></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ============================
+   CONFIGURATION / TUNABLES
+   ============================
+   IMPORTANT: BOSS_HP_MAX used below consistently (uppercase underscore).
+*/
+const BOSS_HP_MAX = 900;            // base HP for boss level 1
+const BOSS_HP_INC = 480;            // HP increase per boss level
+const MAX_LEVEL = 10;               // 1..10 bosses
+const SLICE_COINS = 12;             // coins per apple slice (base)
+const SLICE_CRACK_INTERVAL = 18;    // small visual crack every N slices
+const MEDKIT_HEAL = 40;             // heal amount of medkit
+const MEDKIT_SPAWN_CHANCE = 0.12;   // chance to drop medkit on boss slice
+const MEDKIT_MIN_SECS = 7;
+const MEDKIT_MAX_SECS = 16;
+const TRAIL_LIFE_MS = 300;
+const SLICE_DEBOUNCE_MS = 70;
+const TARGET_BASE = 800;            // coins needed to trigger boss1 (scales by level)
+
+/* ===== SKINS & WEAPONS (Shop data) =====
+   Each weapon has:
+    - id: string
+    - name: display
+    - cost: coin cost
+    - dmgMult: multiplies damage vs bosses
+    - coinMult: multiplies coins from slicing fruits
+    - desc: text
+*/
+const SHOP_ITEMS = [
+  { id:'skin_classic', type:'skin', name:'Classic Blade', cost:0, skin:{blade:'#e9eef1', guard:'#8b6b3b'}, desc:'Starter skin' },
+  { id:'weapon_steel', type:'weapon', name:'Steel Katana', cost:500, dmgMult:2, coinMult:1.2, desc:'x2 damage' },
+  { id:'weapon_flame', type:'weapon', name:'Flame Katana', cost:1400, dmgMult:3, coinMult:1.4, desc:'x3 damage' },
+  { id:'armor_plating', type:'armor', name:'Armor Plating', cost:900, shieldAdd:30, desc:'+30 shield permanent' },
+  { id:'weapon_onyx', type:'weapon', name:'Onyx Katana', cost:3200, dmgMult:5, coinMult:1.8, desc:'x5 damage' },
+  { id:'skin_azura', type:'skin', name:'Azura Blade', cost:1100, skin:{blade:'#e6f7ff', guard:'#1a66ff'}, desc:'Cool blue aesthetic' },
+  { id:'armor_titan', type:'armor', name:'Titan Shield', cost:2600, shieldAdd:80, desc:'+80 shield permanent' },
+  { id:'weapon_legend', type:'weapon', name:'Legend Katana', cost:7200, dmgMult:9, coinMult:2.5, desc:'Very powerful' }
+];
+
+/* ============================
+   GAME STATE
+   ============================ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const particleLayer = document.getElementById('particleLayer');
+
+let W=960, H=680;
+function resize(){
+  const box = document.getElementById('gameBox');
+  W = box.clientWidth; H = box.clientHeight;
+  canvas.width = W; canvas.height = H;
+  particleLayer.style.width = W+'px'; particleLayer.style.height = H+'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+let mode = 'home';            // 'home' | 'apple' | 'boss' | 'gameover'
+let level = 1;
+let coins = 0;
+let slices = 0;
+let best = parseInt(localStorage.getItem('pk_best')||'0',10);
+let unlocked = JSON.parse(localStorage.getItem('pk_unlocked')||'["skin_classic"]');
+let currentSkin = localStorage.getItem('pk_skin') || 'skin_classic';
+let currentWeapon = localStorage.getItem('pk_weapon') || 'skin_classic'; // if weapon, id; default uses classic (no weapon)
+let playerShieldMax = parseInt(localStorage.getItem('pk_shield')||'60',10);
+let playerShield = playerShieldMax;
+let playerHP = 100;
+let medkits = 0;
+let target = TARGET_BASE; // coins needed to trigger boss for current level (will scale)
+let lastSliceTime = 0;
+
+/* apple entity (normal rounds) */
+let apple = {
+  name: 'Praveen Kumar',
+  emoji: '🍎',
+  x: 220, y: 240, r: 84,
+  swing:0, swingSpeed:0.02,
+  color:'#d91f26'
+};
+
+/* boss entity */
+let boss = {
+  name: 'Boss 1',
+  fruitName: 'Giant Apple',
+  x: W/2, y: H/2 - 10, r: 160,
+  color:'#7b0000',
+  hp: 0, hpMax:0
+};
+
+/* gameplay helpers */
+let mouse = { x: W/2, y: H/2, prev: null };
+let trailElements = [];
+let lastRender = performance.now();
+let projectiles = []; // boss fireballs
+let healKits = []; // {x,y,el,expires}
+
+/* particle / UI references */
+const coinsEl = document.getElementById('coinsVal');
+const slicesEl = document.getElementById('slicesVal');
+const levelLabel = document.getElementById('levelLabel');
+const targetEl = document.getElementById('targetVal');
+const bestEl = document.getElementById('bestVal');
+const skinPreview = document.getElementById('skinPreview');
+const shopCoins = document.getElementById('shopCoins');
+const bossHPwrap = document.getElementById('bossHPwrap');
+const bossHPbar = document.getElementById('bossHP');
+const shieldBar = document.getElementById('shieldBar');
+const hpBar = document.getElementById('hpBar');
+const medkitsCountEl = document.getElementById('medkitsCount');
+
+/* initialize UI values */
+coinsEl.innerText = coins;
+slicesEl.innerText = slices;
+levelLabel.innerText = 'Level ' + level;
+bestEl.innerText = best;
+target = Math.round(TARGET_BASE * (1 + (level-1)*0.12));
+targetEl.innerText = target;
+shopCoins.innerText = coins;
+document.getElementById('medkitsCount').innerText = medkits;
+updateSkinPreview();
+
+/* save/load helpers */
+function saveProgress(){
+  localStorage.setItem('pk_unlocked', JSON.stringify(unlocked));
+  localStorage.setItem('pk_skin', currentSkin);
+  localStorage.setItem('pk_weapon', currentWeapon);
+  localStorage.setItem('pk_best', String(best));
+  localStorage.setItem('pk_shield', String(playerShieldMax));
+}
+
+/* ====== Shop UI population ====== */
+const shopList = document.getElementById('shopList');
+function openShop(){
+  document.getElementById('shopModal').style.display = 'flex';
+  shopCoins.innerText = coins;
+  shopList.innerHTML = '';
+  SHOP_ITEMS.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'shopRow';
+    const left = document.createElement('div');
+    left.innerHTML = `<div style="font-weight:700">${item.name}</div><div style="font-size:12px;color:#444">${item.desc || ''}</div>`;
+    const right = document.createElement('div');
+    const owned = unlocked.includes(item.id);
+    const btn = document.createElement('button');
+    btn.className = 'buyBtn';
+    btn.textContent = owned ? 'Owned' : `${item.cost} ✨`;
+    if(!owned && coins < item.cost) btn.classList.add('disabled');
+    btn.onclick = ()=>{
+      if(owned){
+        // if skin -> equip, if weapon -> equip, if armor -> nothing
+        if(item.type==='skin'){ currentSkin = item.id; saveProgress(); updateSkinPreview(); openShop(); }
+        if(item.type==='weapon'){ currentWeapon = item.id; saveProgress(); openShop(); }
+      } else {
+        if(coins >= item.cost){
+          coins -= item.cost;
+          unlocked.push(item.id);
+          // immediate equip if weapon or skin
+          if(item.type==='skin'){ currentSkin = item.id; }
+          if(item.type==='weapon'){ currentWeapon = item.id; }
+          if(item.type==='armor'){ playerShieldMax += (item.shieldAdd||0); playerShield = playerShieldMax; }
+          updateHUD();
+          saveProgress();
+          openShop();
+        } else {
+          alert('Not enough coins');
+        }
+      }
+    };
+    right.appendChild(btn);
+    row.appendChild(left);
+    row.appendChild(right);
+    shopList.appendChild(row);
+  });
+}
+document.getElementById('openShopBtn').onclick = openShop;
+document.getElementById('closeShop').onclick = ()=> document.getElementById('shopModal').style.display = 'none';
+
+/* ====== Utility: spawn DOM particle (coin flying to HUD) ====== */
+function spawnCoinParticle(x,y,amount=1){
+  for(let i=0;i<Math.min(amount,8);i++){
+    const el = document.createElement('div');
+    el.innerText = '✨';
+    el.style.position='absolute';
+    const rect = document.getElementById('gameBox').getBoundingClientRect();
+    el.style.left = (rect.left + x) + 'px';
+    el.style.top = (rect.top + y) + 'px';
+    el.style.fontSize='18px';
+    el.style.pointerEvents='none';
+    el.style.zIndex=150;
+    document.body.appendChild(el);
+    // flight target -> coinsEl bounding rect
+    const targetRect = coinsEl.getBoundingClientRect();
+    const dx = (targetRect.left + targetRect.width/2) - (rect.left + x);
+    const dy = (targetRect.top + targetRect.height/2) - (rect.top + y);
+    el.animate([{transform:'translate(0,0) scale(1)', opacity:1}, {transform:`translate(${dx}px, ${dy}px) scale(0.4)`, opacity:0}], {duration:900 + i*60, easing:'cubic-bezier(.2,.9,.2,1)'});
+    setTimeout(()=> el.remove(), 1100 + i*60);
+  }
+}
+
+/* ====== Trail effect (DOM) ====== */
+function spawnTrailDot(x,y,color='rgba(255,255,255,0.9)',life=TRAIL_LIFE_MS){
+  const rect = document.getElementById('gameBox').getBoundingClientRect();
+  const el = document.createElement('div');
+  el.style.position='absolute';
+  el.style.left = (rect.left + x - 6) + 'px';
+  el.style.top = (rect.top + y - 6) + 'px';
+  el.style.width = '12px'; el.style.height = '12px'; el.style.borderRadius='8px';
+  el.style.background = color; el.style.zIndex = 140; el.style.pointerEvents='none';
+  document.body.appendChild(el);
+  setTimeout(()=> el.style.transition = 'opacity 220ms linear, transform 220ms ease', 8);
+  setTimeout(()=> { el.style.opacity = '0'; el.style.transform='scale(0.3)'; }, life-220);
+  setTimeout(()=> el.remove(), life);
+}
+
+/* ====== Input and slicing detection ====== */
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  mouse.x = mx; mouse.y = my;
+  handlePointerMove(mx,my);
+});
+canvas.addEventListener('touchmove', ev => {
+  ev.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const t = ev.touches[0];
+  const mx = t.clientX - rect.left, my = t.clientY - rect.top;
+  mouse.x = mx; mouse.y = my;
+  handlePointerMove(mx,my);
+}, {passive:false});
+
+function handlePointerMove(mx,my){
+  // trail
+  spawnTrailDot(mx, my, 'rgba(255,255,255,0.9)', 260);
+  // detect slicing: segment from mouse.prev to current intersects apple or boss
+  if(mouse.prev){
+    const now = performance.now();
+    const dt = now - lastSliceTime;
+    if(mode === 'apple'){
+      if(segmentIntersectsCircle(mouse.prev.x, mouse.prev.y, mx, my, apple.x, apple.y, apple.r)){
+        if(now - lastSliceTime > SLICE_DEBOUNCE_MS){
+          lastSliceTime = now;
+          handleAppleSlice(mx,my);
+        }
+      }
+    } else if(mode === 'boss'){
+      if(segmentIntersectsCircle(mouse.prev.x, mouse.prev.y, mx, my, boss.x, boss.y, boss.r)){
+        if(now - lastSliceTime > SLICE_DEBOUNCE_MS){
+          lastSliceTime = now;
+          handleBossSlice(mx,my);
+        }
+      }
+    }
+  }
+  mouse.prev = {x:mx, y:my};
+}
+
+/* segment-circle intersection helper */
+function segmentIntersectsCircle(x1,y1,x2,y2,cx,cy,r){
+  const vx = x2 - x1, vy = y2 - y1;
+  const wx = cx - x1, wy = cy - y1;
+  const c1 = vx*wx + vy*wy;
+  if(c1 <= 0){ return Math.hypot(cx-x1,cy-y1) <= r; }
+  const c2 = vx*vx + vy*vy;
+  if(c2 <= c1){ return Math.hypot(cx-x2,cy-y2) <= r; }
+  const b = c1 / c2;
+  const px = x1 + b*vx, py = y1 + b*vy;
+  return Math.hypot(cx-px,cy-py) <= r;
+}
+
+/* ====== When apple is sliced (normal mode) ====== */
+function handleAppleSlice(mx,my){
+  slices++;
+  // coin multiplier from current weapon
+  const weaponItem = SHOP_ITEMS.find(s=>s.id===currentWeapon && s.type==='weapon');
+  const coinMult = weaponItem ? (weaponItem.coinMult || 1) : 1;
+  const gained = Math.round(SLICE_COINS * coinMult);
+  coins += gained;
+  spawnCoinParticle(mx, my, Math.min(6, Math.ceil(gained/50)));
+  updateHUD();
+  // reposition apple slightly for effect
+  apple.x = 120 + Math.random()*(W-240);
+  apple.y = 120 + Math.random()*(H-260);
+  // visual crack bursts sometimes
+  if(slices % SLICE_CRACK_INTERVAL === 0){
+    for(let i=0;i<8;i++) spawnTrailDot(apple.x + (Math.random()-0.5)*apple.r, apple.y + (Math.random()-0.5)*apple.r, 'rgba(255,230,120,0.96)', 560);
+  }
+  // new best?
+  if(coins > best){ best = coins; bestEl.innerText = best; saveProgress(); }
+  // check boss trigger threshold (target based on level)
+  if(coins >= target && mode === 'apple'){
+    setTimeout(()=> startBossRound(level), 600);
+  }
+}
+
+/* ====== When boss is sliced ====== */
+function handleBossSlice(mx,my){
+  const weaponItem = SHOP_ITEMS.find(s=>s.id===currentWeapon && s.type==='weapon');
+  const dmgBase = 12 + Math.floor(level/2);
+  const dmgMult = weaponItem ? (weaponItem.dmgMult || 1) : 1;
+  const dmg = Math.round(dmgBase * dmgMult);
+  boss.hp = Math.max(0, boss.hp - dmg);
+  // sparks
+  for(let i=0;i<6;i++) spawnTrailDot(mx + (Math.random()-0.5)*30, my + (Math.random()-0.5)*30, 'rgba(255,245,180,0.98)', 380);
+  // chance medkit spawn only for player (boss doesn't get healed)
+  if(Math.random() < MEDKIT_SPAWN_CHANCE){
+    scheduleHealKit(); // schedule spawn soon in boss area
+  }
+  updateBossHPBar();
+  if(boss.hp <= 0){
+    finishBoss();
+  }
+}
+
+/* ====== Boss lifecycle functions ====== */
+function startBossRound(whichLevel){
+  if(mode === 'boss') return;
+  mode = 'boss';
+  level = whichLevel;
+  boss.name = `Boss ${whichLevel}`;
+  const fruitList = [
+    {fruit:'Giant Apple', color:'#8b0000', r:160},
+    {fruit:'Mega Orange', color:'#ff8c00', r:150},
+    {fruit:'Colossal Lemon', color:'#ffd54f', r:150},
+    {fruit:'Titan Kiwi', color:'#7dbf3e', r:160},
+    {fruit:'Giant Berry', color:'#6f28ff', r:150},
+    {fruit:'Mystic Bluefruit', color:'#3f9fbf', r:170},
+    {fruit:'Volcano Peach', color:'#ff855a', r:170},
+    {fruit:'Frosted Pear', color:'#bde6ff', r:160},
+    {fruit:'Golden Mango', color:'#ffc857', r:170},
+    {fruit:'Obsidian Fig', color:'#1f1f28', r:180}
+  ];
+  const def = fruitList[(whichLevel-1) % fruitList.length];
+  boss.fruitName = def.fruit;
+  boss.color = def.color;
+  boss.r = def.r;
+  boss.hpMax = BOSS_HP_MAX + (whichLevel-1) * BOSS_HP_INC;
+  boss.hp = boss.hpMax;
+  boss.x = W/2; boss.y = H/2 - 10;
+  // show boss HP bar and deadly background
+  bossHPwrap.style.display = 'block';
+  updateBossHPBar();
+  document.getElementById('gameBox').style.background = 'linear-gradient(#12030b,#2b0b12)';
+  // start boss AI
+  startBossAI();
+}
+
+/* Finish boss (victory) */
+function finishBoss(){
+  // reward coins
+  const reward = Math.round(800 + level*480);
+  coins += reward;
+  spawnCoinParticle(boss.x, boss.y, Math.min(8, Math.ceil(reward/200)));
+  // reset to apple mode after short delay
+  stopBossAI();
+  setTimeout(()=>{
+    mode = 'apple';
+    level = Math.min(MAX_LEVEL, level+1);
+    // adjust target and background back to next biome
+    target = Math.round(TARGET_BASE * (1 + (level-1)*0.12));
+    document.getElementById('gameBox').style.background = '';
+    bossHPwrap.style.display = 'none';
+    updateHUD();
+    saveProgress();
+  }, 900);
+}
+
+/* update boss HP bar */
+function updateBossHPBar(){
+  const pct = Math.max(0, boss.hp / boss.hpMax);
+  bossHPbar.style.width = (pct*100) + '%';
+}
+
+/* schedule medkit spawn in boss area */
+function scheduleHealKit(){
+  // spawn at a random boss-area position after a small delay
+  const rect = document.getElementById('gameBox').getBoundingClientRect();
+  const gx = rect.left + boss.x + (Math.random()-0.5)*boss.r*0.6;
+  const gy = rect.top + boss.y + (Math.random()-0.5)*boss.r*0.6;
+  const el = document.createElement('div');
+  el.className = 'heal';
+  el.textContent = '✚';
+  el.style.position='absolute';
+  el.style.left = (gx - 18) + 'px';
+  el.style.top = (gy - 18) + 'px';
+  el.style.width='36px'; el.style.height='36px'; el.style.background='linear-gradient(#fff,#eaffea)'; el.style.border='2px solid #2ecc71'; el.style.borderRadius='8px';
+  el.style.display = 'flex'; el.style.alignItems='center'; el.style.justifyContent='center'; el.style.zIndex='140';
+  document.body.appendChild(el);
+  const expires = performance.now() + 10000;
+  healKits.push({x:gx - rect.left, y:gy - rect.top, el, expires});
+  // auto remove after 10s
+  setTimeout(()=> {
+    const idx = healKits.findIndex(h=>h.el===el);
+    if(idx>=0){ el.remove(); healKits.splice(idx,1); }
+  }, 10000);
+}
+
+/* ====== Boss AI (movement + attacks) ====== */
+let bossAIraf = null, bossLungeInterval = null, bossFireInterval = null;
+function startBossAI(){
+  stopBossAI();
+  bossAIraf = requestAnimationFrame(bossMoveLoop);
+  bossLungeInterval = setInterval(()=> bossLunge(), Math.max(700, 1800 - level*90));
+  bossFireInterval = setInterval(()=> bossFire(), Math.max(700, 1600 - level*80));
+}
+function stopBossAI(){
+  if(bossAIraf) cancelAnimationFrame(bossAIraf);
+  bossAIraf = null;
+  if(bossLungeInterval) clearInterval(bossLungeInterval);
+  bossLungeInterval = null;
+  if(bossFireInterval) clearInterval(bossFireInterval);
+  bossFireInterval = null;
+  projectiles = [];
+  healKits.forEach(h=>h.el.remove());
+  healKits = [];
+}
+function bossMoveLoop(){
+  if(mode !== 'boss') return;
+  // move toward cursor a little
+  if(mouse.prev){
+    boss.x += (mouse.prev.x - boss.x) * 0.03;
+    boss.y += (mouse.prev.y - boss.y) * 0.03;
+  }
+  bossAIraf = requestAnimationFrame(bossMoveLoop);
+}
+function bossLunge(){
+  if(!mouse.prev) return;
+  const peakX = boss.x + (mouse.prev.x - boss.x) * 0.7;
+  const peakY = boss.y + (mouse.prev.y - boss.y) * 0.7;
+  // spawn red flashes
+  for(let i=0;i<6;i++) spawnTrailDot(peakX + (Math.random()-0.5)*40, peakY + (Math.random()-0.5)*40, 'rgba(255,80,60,0.95)', 300);
+  // collision check -> damage player (shield first)
+  const dx = mouse.prev.x - peakX, dy = mouse.prev.y - peakY;
+  if(dx*dx + dy*dy < 34*34){
+    playerTakeDamage(12 + Math.floor(level/2));
+  }
+}
+function bossFire(){
+  if(!mouse.prev) return;
+  const spawnX = boss.x + (Math.random()-0.5)*60;
+  const spawnY = boss.y + (Math.random()-0.5)*60;
+  const dx = mouse.prev.x - spawnX, dy = mouse.prev.y - spawnY;
+  const dist = Math.hypot(dx,dy) || 1;
+  const speed = 3.0 + level*0.3;
+  projectiles.push({x:spawnX, y:spawnY, vx: (dx/dist)*speed, vy: (dy/dist)*speed, life:2500});
+}
+
+/* update projectiles each frame */
+function updateProjectiles(dt){
+  for(let i=projectiles.length-1;i>=0;i--){
+    const p = projectiles[i];
+    p.x += p.vx * (dt/16);
+    p.y += p.vy * (dt/16);
+    p.life -= dt;
+    // collision with cursor (player)
+    if(mouse.prev){
+      const dx = p.x - mouse.prev.x, dy = p.y - mouse.prev.y;
+      if(dx*dx + dy*dy < 18*18){
+        playerTakeDamage(8 + Math.floor(level/3));
+        projectiles.splice(i,1);
+        continue;
+      }
+    }
+    if(p.life <= 0 || p.x < -50 || p.x > W+50 || p.y < -50 || p.y > H+50){
+      projectiles.splice(i,1);
+    }
+  }
+}
+
+/* ====== Player damage/shield logic ====== */
+function playerTakeDamage(amount){
+  // shield absorbs first
+  const beforeShield = playerShield;
+  const absorb = Math.min(playerShield, amount);
+  playerShield -= absorb;
+  let remaining = amount - absorb;
+  if(remaining > 0){
+    playerHP = Math.max(0, playerHP - remaining);
+  }
+  shieldBar.style.width = Math.max(0, (playerShield / playerShieldMax) * 100) + '%';
+  hpBar.style.width = Math.max(0, playerHP) + '%';
+  // hit flash
+  const flash = document.createElement('div');
+  const rect = document.getElementById('gameBox').getBoundingClientRect();
+  flash.style.position='absolute'; flash.style.left=(mouse.prev?rect.left+mouse.prev.x:rect.left+W/2 - 40)+'px';
+  flash.style.top=(mouse.prev?rect.top+mouse.prev.y:rect.top+H/2 - 40)+'px';
+  flash.style.width='80px'; flash.style.height='80px'; flash.style.borderRadius='50%';
+  flash.style.background='radial-gradient(circle, rgba(255,120,60,0.9), rgba(255,40,0,0.12))';
+  flash.style.transform='translate(-50%,-50%)'; flash.style.zIndex=180; flash.style.pointerEvents='none';
+  document.body.appendChild(flash);
+  setTimeout(()=>flash.remove(),220);
+
+  if(playerHP <= 0){
+    handleGameOver();
+  }
+}
+
+/* ====== Heal kit pickup check (boss mode) ====== */
+function checkHealPickups(){
+  if(!mouse.prev) return;
+  const rect = document.getElementById('gameBox').getBoundingClientRect();
+  for(let i=healKits.length-1;i>=0;i--){
+    const h = healKits[i];
+    const dx = h.x - mouse.prev.x, dy = h.y - mouse.prev.y;
+    if(dx*dx + dy*dy < 28*28){
+      // player gets heal, boss does not
+      playerHP = Math.min(100, playerHP + MEDKIT_HEAL);
+      playerShield = Math.min(playerShieldMax, playerShield + Math.floor(MEDKIT_HEAL/2));
+      hpBar.style.width = playerHP + '%';
+      shieldBar.style.width = Math.max(0, (playerShield / playerShieldMax) * 100) + '%';
+      medkits++;
+      document.getElementById('medkitsCount').innerText = medkits;
+      h.el.remove();
+      healKits.splice(i,1);
+    }
+  }
+}
+
+/* schedule heal random spawning during boss */
+function schedulePeriodicHeal(){
+  if(mode !== 'boss') return;
+  const next = MEDKIT_MIN_SECS*1000 + Math.random()*(MEDKIT_MAX_SECS - MEDKIT_MIN_SECS)*1000;
+  setTimeout(()=>{
+    // spawn a heal kit at a boss-adjacent location
+    const rect = document.getElementById('gameBox').getBoundingClientRect();
+    const x = rect.left + boss.x + (Math.random()-0.5) * boss.r * 0.6;
+    const y = rect.top + boss.y + (Math.random()-0.5) * boss.r * 0.6;
+    const el = document.createElement('div');
+    el.className = 'heal';
+    el.textContent = '✚';
+    el.style.position='absolute'; el.style.left = (x-18)+'px'; el.style.top=(y-18)+'px';
+    el.style.width='36px'; el.style.height='36px'; el.style.background='linear-gradient(#fff,#eaffea)'; el.style.border='2px solid #2ecc71';
+    el.style.display='flex'; el.style.alignItems='center'; el.style.justifyContent='center'; el.style.zIndex=180;
+    document.body.appendChild(el);
+    healKits.push({x: x - rect.left, y: y - rect.top, el, expires: performance.now() + 10000});
+    setTimeout(()=>{ const idx = healKits.findIndex(h=>h.el===el); if(idx>=0){ el.remove(); healKits.splice(idx,1); } }, 10000);
+    // schedule again
+    schedulePeriodicHeal();
+  }, next);
+}
+
+/* ====== End / Start game flow ====== */
+function startGame(){
+  mode = 'apple';
+  level = 1;
+  coins = 0; slices = 0; playerHP = 100; playerShield = playerShieldMax; medkits = 0;
+  target = Math.round(TARGET_BASE * (1 + (level-1)*0.12));
+  apple.x = 120 + Math.random()*(W-240); apple.y = 150 + Math.random()*(H-260);
+  updateHUD();
+  lastRender = performance.now();
+  requestAnimationFrame(loop);
+}
+function resetAll(){
+  if(confirm('Reset all progression and unlocked skins?')){
+    unlocked = ['skin_classic'];
+    currentSkin = 'skin_classic';
+    currentWeapon = 'skin_classic';
+    playerShieldMax = 60; playerShield = 60;
+    coins = 0; slices = 0; best = 0;
+    saveProgress();
+    updateHUD();
+  }
+}
+
+/* handle game over */
+function handleGameOver(){
+  mode = 'gameover';
+  stopBossAI();
+  alert('You have been defeated. Coins: ' + coins);
+  // reset run but keep shop progress
+  coins = 0; slices = 0; playerHP = 100; playerShield = playerShieldMax; medkits = 0; level = 1; mode = 'apple';
+  target = Math.round(TARGET_BASE * (1 + (level-1)*0.12));
+  updateHUD();
+}
+
+/* ====== HUD updates ====== */
+function updateHUD(){
+  coinsEl.innerText = coins;
+  slicesEl.innerText = slices;
+  levelLabel.innerText = 'Level ' + level;
+  targetEl.innerText = target;
+  bestEl.innerText = best;
+  shopCoins.innerText = coins;
+  shieldBar.style.width = Math.max(0, (playerShield / playerShieldMax) * 100) + '%';
+  hpBar.style.width = Math.max(0, playerHP) + '%';
+  medkitsCountEl.innerText = medkits;
+  updateSkinPreview();
+}
+
+/* update skin preview panel */
+function updateSkinPreview(){
+  const skinItem = SHOP_ITEMS.find(it => it.id === currentSkin) || SHOP_ITEMS[0];
+  if(skinItem && skinItem.skin){
+    skinPreview.style.background = skinItem.skin.blade;
+    skinPreview.style.border = '4px solid '+(skinItem.skin.guard || '#000');
+  } else {
+    skinPreview.style.background = '#fff';
+    skinPreview.style.border = 'none';
+  }
+}
+
+/* ====== Rendering loop ====== */
+let lastTime = performance.now();
+function loop(now){
+  const t = now || performance.now();
+  const dt = t - lastTime;
+  lastTime = t;
+  // update projectiles and heal pick-ups if in boss mode
+  if(mode === 'boss'){
+    updateProjectiles(dt);
+    checkHealPickups();
+  }
+  render(dt);
+  requestAnimationFrame(loop);
+}
+
+/* ====== Render function ====== */
+function render(dt){
+  ctx.clearRect(0,0,W,H);
+  // background by mode / level
+  if(mode === 'boss'){
+    const g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,'#1b0206'); g.addColorStop(1,'#3b0b11');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+  } else {
+    const biomes = [
+      ['#cfeef5','#e8f7ff'], // plains
+      ['#f9e7c4','#f4d89a'], // desert
+      ['#ffe6e0','#ffbfa0'], // lava
+      ['#e6f3ff','#dbeeff'], // ice
+      ['#eafff7','#cff3ea']  // ocean
+    ];
+    const bi = biomes[(level-1) % biomes.length];
+    const g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0, bi[0]); g.addColorStop(1, bi[1]);
+    ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  }
+
+  // apple (normal)
+  if(mode !== 'boss'){
+    apple.swing += apple.swingSpeed;
+    const dx = Math.sin(apple.swing) * 28;
+    ctx.save();
+    ctx.translate(apple.x + dx, apple.y);
+    // body
+    ctx.fillStyle = apple.color;
+    ctx.beginPath(); ctx.ellipse(0,0,apple.r, apple.r*0.9, 0, 0, Math.PI*2); ctx.fill();
+    // shine
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.ellipse(-28,-28,apple.r*0.22, apple.r*0.33,0,0,Math.PI*2); ctx.fill();
+    // name text
+    ctx.fillStyle = '#fff'; ctx.font='22px Inter, Arial'; ctx.textAlign='center';
+    ctx.fillText(apple.name, 0, 8);
+    ctx.fillText(apple.emoji, 0, 44);
+    ctx.restore();
+  }
+
+  // boss (if active)
+  if(mode === 'boss'){
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    ctx.fillStyle = boss.color;
+    ctx.beginPath(); ctx.ellipse(0,0,boss.r, boss.r*0.92, 0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font='40px Inter, Arial'; ctx.textAlign='center';
+    ctx.fillText(boss.name, 0, -8);
+    ctx.fillText(boss.fruitName, 0, 40);
+    ctx.restore();
+    // projectiles draw
+    projectiles.forEach(p=>{
+      ctx.save(); ctx.translate(p.x,p.y); ctx.fillStyle='orange'; ctx.beginPath(); ctx.arc(0,0,7,0,Math.PI*2); ctx.fill(); ctx.restore();
+    });
+    // heal kits draw in canvas overlay (for visuals only)
+    healKits.forEach(h=>{
+      ctx.save();
+      ctx.fillStyle = '#eaffea';
+      ctx.fillRect(h.x - 16, h.y - 16, 32, 32);
+      ctx.fillStyle = '#0b7a43'; ctx.font='18px Inter, Arial'; ctx.textAlign='center';
+      ctx.fillText('✚', h.x, h.y + 6);
+      ctx.restore();
+    });
+  }
+
+  // draw blade cursor (skin-based) near mouse
+  if(mouse.prev){
+    const skinItem = SHOP_ITEMS.find(it=>it.id===currentSkin) || SHOP_ITEMS[0];
+    const blade = skinItem.skin ? skinItem.skin.blade : '#e9eef1';
+    const guard = skinItem.skin ? skinItem.skin.guard : '#8b6b3b';
+    ctx.save();
+    ctx.translate(mouse.prev.x, mouse.prev.y);
+    const angle = Math.atan2(mouse.prev.y - (boss.y || H/2), mouse.prev.x - (boss.x || W/2));
+    ctx.rotate(angle - Math.PI/6);
+    // blade
+    ctx.fillStyle = blade; ctx.fillRect(-6, -36, 10, 72);
+    // shine
+    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fillRect(-2, -36, 2, 72);
+    // guard / handle
+    ctx.fillStyle = guard; ctx.fillRect(-18, -8, 12, 16);
+    ctx.restore();
+  }
+
+  // draw HUD numbers (DOM updated separately)
+  updateHUD(); // keep values fresh
+}
+
+/* ====== Helpers and start ====== */
+/* segmentIntersect helper already defined above */
+
+/* Update HUD values periodically */
+function updateHUD(){
+  coinsEl.innerText = coins;
+  slicesEl.innerText = slices;
+  levelLabel.innerText = 'Level ' + level;
+  targetEl.innerText = target;
+  bestEl.innerText = best;
+  shopCoins.innerText = coins;
+  shieldBar.style.width = Math.max(0, (playerShield / playerShieldMax) * 100) + '%';
+  hpBar.style.width = Math.max(0, playerHP) + '%';
+}
+
+/* start initial game at load */
+mode = 'apple';
+playerShield = playerShieldMax;
+target = Math.round(TARGET_BASE * (1 + (level-1)*0.12));
+updateHUD();
+lastRender = performance.now();
+requestAnimationFrame(loop);
+
+/* add small UI listeners */
+document.getElementById('resetBtn').onclick = resetAll;
+document.getElementById('pauseBtn').onclick = ()=>{
+  // Toggle pause by stopping updates rendering? Simpler: freeze updates by toggling a flag
+  // (we keep rendering but don't process inputs when paused)
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+};
+document.getElementById('homeBtn').onclick = ()=>{
+  if(confirm('Return to home? Current progress in run will reset.')){
+    mode = 'home';
+    // reset values for a fresh start
+    level = 1; coins = 0; slices = 0; playerHP = 100; playerShield = playerShieldMax;
+    target = Math.round(TARGET_BASE * (1 + (level-1)*0.12));
+    updateHUD();
+  }
+};
+
+/* Utility to start a boss externally if needed (debug) */
+window.startBossRound = startBossRound;
+window.saveProgress = saveProgress;
+
+/* spawn periodic heal while in boss mode */
+setInterval(()=>{
+  if(mode === 'boss' && Math.random() < 0.07){
+    schedulePeriodicHeal();
+  }
+}, 2000);
+
+/* keyboard shortcuts for shop/debug */
+document.addEventListener('keydown', e=>{
+  if(e.key === 's') openShop();
+  if(e.key === 'r') resetAll();
+});
+
+/* Ensure best saved when window unloads */
+window.addEventListener('beforeunload', saveProgress);
+
+</script>
+</body>
+</html>
